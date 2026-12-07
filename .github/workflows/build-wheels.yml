@@ -1,0 +1,58 @@
+name: Build Wheels
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build-wheels:
+    strategy:
+      matrix:
+        include:
+          #- os: windows-latest
+          #- os: windows-11-arm
+          #- os: macos-15-intel
+          - os: macos-latest
+            name: mac-cpython
+            cibw:
+              arch: universal2
+              build: "cp*"
+          - os: macos-latest
+            name: ios-cpython
+            cibw:
+              build: "*_iphoneos"
+          #- os: ubuntu-latest
+          #- os: ubuntu-24.04-arm
+
+    runs-on: ${{ matrix.os }}
+    env:
+      MACOSX_DEPLOYMENT_TARGET: "10.15"
+      CIBW_BUILD: "${{ matrix.cibw.build || '*' }}"
+      CIBW_SKIP: "${{ matrix.cibw.skip || '' }}"
+      CIBW_ARCHS: "${{ matrix.cibw.arch || 'auto' }}"
+      CIBW_MANYLINUX_X86_64_IMAGE: "${{ matrix.cibw.manylinux_x86_64_image || '' }}"
+      CIBW_PLATFORM: "${{ matrix.cibw.platform || 'auto' }}"
+
+    steps:
+
+    - name: Check out the release commit
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+    - name: Set up Python
+      uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+      with:
+        python-version: '3.13'
+
+    - name: Install Python packages needed for wheel build and check
+      run: python -m pip install twine
+
+    - name: Build wheels
+      uses: pypa/cibuildwheel@f9b966cfadf4109556cadc5bb39ddb72d0ce664e # v4.3.5
+
+    - name: Check wheels
+      run: python -m twine check --strict wheelhouse/*.whl
+
+    - name: Store the wheels
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: dist-wheels-${{ matrix.name }}
+        path: wheelhouse/*.whl
