@@ -16,8 +16,11 @@ import unittest
 
 from traits.api import (
     HasTraits,
+    Int,
+    Property,
     ReadOnly,
     TraitError,
+    Undefined,
 )
 
 
@@ -46,3 +49,42 @@ class TestReadOnlyTrait(unittest.TestCase):
             obj.text = "XYZ"
 
         self.assertEqual(obj.text, "ABC")
+
+    def test_first_assignment_notifies_observers(self):
+        class Owner(HasTraits):
+            child = ReadOnly()
+
+        owner = Owner()
+        events = []
+        owner.observe(events.append, "child")
+
+        owner.child = Undefined
+        self.assertEqual(events, [])
+        owner.child = "initial"
+        with self.assertRaises(TraitError):
+            owner.child = "replacement"
+        with self.assertRaises(TraitError):
+            del owner.child
+
+        self.assertEqual(len(events), 1)
+        self.assertIs(events[0].old, Undefined)
+        self.assertEqual(events[0].new, "initial")
+
+    def test_property_observes_nested_readonly_trait(self):
+        class Child(HasTraits):
+            value = Int()
+
+        class Owner(HasTraits):
+            child = ReadOnly()
+            squared = Property(observe="child.value")
+
+            def _get_squared(self):
+                return self.child.value ** 2
+
+        owner = Owner(child=Child())
+        events = []
+        owner.observe(events.append, "squared")
+        owner.child.value = 2
+        owner.child.value = 3
+
+        self.assertEqual([event.new for event in events], [4, 9])
